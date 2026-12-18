@@ -30,29 +30,30 @@ Settings via environment variables: `TT_PORT` (default `8765`), `TT_DB` (default
 
 ## Start automatically with Windows
 
-A shortcut `TimeTracker.lnk` in the Startup folder runs `pythonw.exe server.py` at login, with no console window.
+A Task Scheduler task runs `pythonw.exe server.py` (no console window) each time you sign in. It starts right away, unlike Startup-folder shortcuts, which Windows runs only after all other startup apps.
 
-- Open the Startup folder: press `Win+R`, type `shell:startup`, Enter.
-- The shortcut target is `pythonw.exe` (next to `python.exe`), arguments `server.py`, start in this project folder.
-- If you move the project folder or reinstall Python, update the shortcut (or recreate it).
-
-To recreate it:
+Create it once (PowerShell, no admin needed):
 
 ```powershell
 $dir = "C:\path\to\TimeTracker"   # this project folder
 $pyw = Join-Path (Split-Path (Get-Command python).Source) "pythonw.exe"
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath("Startup")) "TimeTracker.lnk"))
-$s.TargetPath = $pyw; $s.Arguments = "server.py"; $s.WorkingDirectory = $dir; $s.WindowStyle = 7; $s.Save()
+$user = "$env:USERDOMAIN\$env:USERNAME"
+Register-ScheduledTask -TaskName "TimeTracker" `
+  -Action (New-ScheduledTaskAction -Execute $pyw -Argument "server.py" -WorkingDirectory $dir) `
+  -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) `
+  -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0) `
+  -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive)
 ```
+
+- Start it now without signing out: `Start-ScheduledTask TimeTracker`.
+- If you move the project folder or reinstall Python, delete the task and create it again.
+- Only one copy can run: a second start (e.g. `start.bat` while the task's copy runs) exits and writes the reason to `timetracker.log`.
 
 ### Disable autostart
 
-Delete the shortcut (takes effect at next login):
-
 ```powershell
-Remove-Item (Join-Path ([Environment]::GetFolderPath("Startup")) "TimeTracker.lnk")
+Unregister-ScheduledTask -TaskName TimeTracker -Confirm:$false
 ```
-
 ### Stop the running server
 
 It runs hidden, so end the process listening on the port:

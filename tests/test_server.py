@@ -532,6 +532,11 @@ class HttpTest(DbTestCase):
         con.close()
         return r, data
 
+    def test_second_server_cannot_take_the_port(self):
+        # A second copy (e.g. autostart plus a manual start) must fail, not share the port.
+        with self.assertRaises(OSError):
+            server.make_server(self.port).server_close()
+
     def test_index_has_security_headers(self):
         r, data = self.request("GET", "/")
         self.assertEqual(r.status, 200)

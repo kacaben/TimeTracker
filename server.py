@@ -12,6 +12,7 @@ import logging
 import math
 import os
 import re
+import socket
 import sqlite3
 import sys
 import threading
@@ -665,8 +666,20 @@ def _reject_constant(name: str):
     raise ValueError(f"{name} is not valid JSON")  # json.loads accepts NaN/Infinity by default
 
 
+class Server(ThreadingHTTPServer):
+    # HTTPServer turns on SO_REUSEADDR. On Windows that lets a second copy bind the same
+    # port while the first is still listening, so both would serve requests. Windows needs
+    # SO_EXCLUSIVEADDRUSE to refuse a second copy; elsewhere SO_REUSEADDR already does.
+    if os.name == "nt":
+        allow_reuse_address = False
+
+        def server_bind(self) -> None:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+
 def make_server(port: int = PORT) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)  # localhost only
+    return Server(("127.0.0.1", port), Handler)  # localhost only
 
 
 if __name__ == "__main__":
